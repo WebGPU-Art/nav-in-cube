@@ -15,10 +15,19 @@ jobs:
     - uses: actions/setup-node@v6
       with:
         node-version: 24
-        cache: 'yarn'
+
+    # setup-node's built-in Yarn cache runs `yarn cache dir` before this
+    # project has enabled Corepack, which resolves to the runner's Yarn 1.
+    # Enable the project-pinned Yarn 4.17.1 first instead.
+    - name: Enable Corepack
+      run: corepack enable
+
+    - name: Verify package manager
+      run: |
+        test "$(yarn --version)" = "4.17.1"
 
     - name: "compiles to js"
-      run: yarn && yarn vite build --base=./
+      run: yarn install --immutable && yarn vite build --base=./
 
     - name: Deploy to server
       id: deploy
