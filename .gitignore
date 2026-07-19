@@ -1,0 +1,45 @@
+# Dependencies and package-manager state
+node_modules/
+.pnp/
+.pnp.*
+.yarn/cache/
+.yarn/unplugged/
+.yarn/build-state.yml
+.yarn/install-state.gz
+
+# Build output and tool caches
+dist/
+coverage/
+.vite/
+.cache/
+.turbo/
+*.tsbuildinfo
+
+# Runtime diagnostics produced by the optional shader server
+*.log
+logs/
+
+# Local environment and secrets (keep documented templates in source control)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Test artifacts and temporary files
+playwright-report/
+test-results/
+blob-report/
+*.tmp
+*.temp
+
+# Editor settings and local workspace metadata
+.vscode/
+.idea/
+*.iml
+*.suo
+*.user
+
+# Operating-system files
+.DS_Store
+Thumbs.db
+Desktop.ini

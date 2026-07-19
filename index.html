@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0c1019" />
+    <title>Nav In Cube</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="gpu-canvas" aria-label="Mandelbox 3D fractal viewport"></canvas>
+      <aside class="control-rail is-collapsed" aria-label="Fractal controls">
+        <button id="rail-toggle" class="rail-toggle" type="button" aria-label="展开控制" title="展开控制" aria-expanded="false" aria-controls="control-content">
+          <svg class="rail-icon rail-icon-expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h8v16H5zM18 8l-4 4 4 4" /></svg>
+          <svg class="rail-icon rail-icon-collapse" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4h-8v16h8zM6 8l4 4-4 4" /></svg>
+        </button>
+        <div id="control-content" class="control-content">
+        <header class="rail-header">
+          <div>
+            <p class="eyebrow">WEBGPU FRACTAL LAB</p>
+            <h1>Nav In Cube</h1>
+          </div>
+          <span id="api-status" class="status-dot" title="Checking WebGPU"></span>
+        </header>
+
+        <section class="readout" aria-live="polite">
+          <span id="mode-readout">外部观察</span>
+          <span id="frame-readout">-- fps</span>
+        </section>
+
+        <details open>
+          <summary>Shader</summary>
+          <div class="panel-body shader-panel">
+            <label>动态场景 <select id="shader-select"><option value="mandelbox-fold">mandelbox-fold</option></select></label>
+            <div class="button-row"><button id="load-shader" type="button">加载内联 shader</button></div>
+            <p id="shader-status" class="shader-status">准备加载</p>
+            <pre id="shader-errors" class="shader-errors"></pre>
+          </div>
+        </details>
+
+        <details>
+          <summary>运行诊断</summary>
+          <div class="panel-body">
+            <pre id="runtime-log" class="runtime-log" aria-live="polite">等待 WebGPU 初始化…</pre>
+            <button id="copy-diagnostics" type="button" class="quiet-button">复制诊断日志</button>
+          </div>
+        </details>
+
+        <details open>
+          <summary>场景</summary>
+          <div class="panel-body">
+            <label>
+              迭代次数 <output id="iterations-value">12</output>
+              <input id="iterations" type="range" min="4" max="18" value="12" step="1" />
+            </label>
+            <label>
+              光线步数 <output id="steps-value">88</output>
+              <input id="steps" type="range" min="32" max="160" value="88" step="4" />
+            </label>
+            <label>
+              分形缩放 <output id="fractal-scale-value">1.72</output>
+              <input id="fractal-scale" type="range" min="1.20" max="2.40" value="1.72" step="0.01" />
+            </label>
+          </div>
+        </details>
+
+        <details open>
+          <summary>视图</summary>
+          <div class="panel-body">
+            <label>
+              视野 <output id="fov-value">58°</output>
+              <input id="fov" type="range" min="35" max="90" value="58" step="1" />
+            </label>
+            <label>
+              画质
+              <select id="quality">
+                <option value="1">高</option>
+                <option value="0.72">平衡</option>
+                <option value="0.5">性能</option>
+              </select>
+            </label>
+          </div>
+        </details>
+
+        <details>
+          <summary>导航</summary>
+          <div class="panel-body navigation-panel">
+            <button id="mode-toggle" type="button">进入图案</button>
+            <button id="reset-nav" type="button" class="quiet-button">重置内部视野</button>
+            <p>键盘：WASD 移动，Q/E 上下，方向键转向，Space 切换模式。手柄方向键上/下控制当前模式摄像机的仰角。</p>
+            <p>手柄：左摇杆前进/转向，右摇杆横移/升降，X/□ 切换模式，肩键加速。</p>
+          </div>
+        </details>
+
+        <footer>
+          <span>Mandelbox Fold</span>
+          <span id="gpu-name">Initializing</span>
+        </footer>
+        </div>
+      </aside>
+      <div id="unsupported" class="unsupported" hidden>
+        <p>此浏览器未启用 WebGPU。</p>
+        <span>请使用启用 WebGPU 的 Chrome、Edge 或 Safari Technology Preview。</span>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
