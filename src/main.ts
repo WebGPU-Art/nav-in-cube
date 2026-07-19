@@ -8,7 +8,7 @@ type Parameters = { iterations: number; steps: number; fractalScale: number; fov
 
 const cube = { halfExtents: [1, 1, 1] as Vec3, scale: 0.84, center: [0, -0.05, -1.1] as Vec3, yaw: 0 };
 const navigation: Navigation = { mode: 'external', externalPosition: [0, 0, 3.3], externalYaw: 0, externalPitch: 0, patternPosition: [0, 0, 0], patternYaw: 0, patternPitch: 0 };
-const parameters: Parameters = { iterations: 12, steps: 88, fractalScale: 1.72, fov: 58, renderScale: 1 };
+const parameters: Parameters = { iterations: 12, steps: 88, fractalScale: 1.72, fov: 58, renderScale: 0.72 };
 const keyboard = new Set<string>();
 const previousButtons = new Map<number, boolean>();
 let queuedToggles = 0;
@@ -23,8 +23,11 @@ const resetNavigation = document.querySelector<HTMLButtonElement>('#reset-nav')!
 const apiStatus = document.querySelector<HTMLElement>('#api-status')!;
 const gpuName = document.querySelector<HTMLElement>('#gpu-name')!;
 const unsupported = document.querySelector<HTMLElement>('#unsupported')!;
-const shaderSelect = document.querySelector<HTMLSelectElement>('#shader-select')!;
-const loadShaderButton = document.querySelector<HTMLButtonElement>('#load-shader')!;
+const shaderPrevious = document.querySelector<HTMLButtonElement>('#shader-previous')!;
+const shaderCurrent = document.querySelector<HTMLOutputElement>('#shader-current')!;
+const shaderNext = document.querySelector<HTMLButtonElement>('#shader-next')!;
+const shaderMenuToggle = document.querySelector<HTMLButtonElement>('#shader-menu-toggle')!;
+const shaderMenu = document.querySelector<HTMLElement>('#shader-menu')!;
 const shaderStatus = document.querySelector<HTMLElement>('#shader-status')!;
 const shaderErrors = document.querySelector<HTMLElement>('#shader-errors')!;
 const runtimeLog = document.querySelector<HTMLElement>('#runtime-log')!;
@@ -84,6 +87,47 @@ fn intersectAabb(ro: vec3f, rd: vec3f, h: vec3f) -> BoxHit {
 }
 fn background(rd: vec3f) -> vec3f { let h = pow(max(0.0, 1.0 - abs(rd.y)), 2.0); return mix(vec3f(0.006, 0.009, 0.017), vec3f(0.025, 0.055, 0.075), h * 0.32); }
 fn rotateY(point: vec3f, angle: f32) -> vec3f { let s = sin(angle); let c = cos(angle); return vec3f(c * point.x + s * point.z, point.y, -s * point.x + c * point.z); }
+// Compatibility scene library for the migrated DynamicBox catalog. Individual
+// WGSL files select a stable variant while the host continues to own box entry,
+// virtual navigation and camera reconstruction.
+fn catalogHsv(hsv: vec3f) -> vec3f { let k=vec4f(1.0,2.0/3.0,1.0/3.0,3.0); let p=abs(fract(hsv.xxx+k.xyz)*6.0-k.www); return hsv.z*mix(k.xxx,clamp(p-k.xxx,vec3f(0.0),vec3f(1.0)),hsv.y); }
+fn catalogMap(point: vec3f, time: f32, variant: f32) -> f32 {
+  let scale = 1.55 + fract(variant * 0.173) * 1.85;
+  let rotated = rotateY(point * scale, variant * 0.71);
+  let folded = vec2f(abs(rotated.x + rotated.y), abs(rotated.y - rotated.x)) * 0.70710678;
+  let p = vec3f(folded, rotated.z);
+  let waves = sin(p.x * 2.2 + time * (0.14 + fract(variant) * 0.03)) * cos(p.y * 2.0 - time * 0.11) + sin(p.z * 2.4);
+  let gyroid = abs(waves) * 0.18 - (0.072 + fract(variant * 0.37) * 0.035);
+  let cell = length(fract(p * (1.4 + fract(variant * 0.23)) + 0.5) - 0.5) - (0.19 + fract(variant * 0.11) * 0.10);
+  let ring = length(vec2f(length(p.xz) - (0.50 + fract(variant * 0.19) * 0.28), p.y)) - 0.075;
+  let selector = fract(variant * 0.6180339);
+  return mix(mix(gyroid, cell, smoothstep(0.20, 0.48, selector)), ring, smoothstep(0.62, 0.90, selector));
+}
+fn catalogNormal(point: vec3f, time: f32, variant: f32) -> vec3f {
+  let e = 0.0025;
+  return normalize(vec3f(catalogMap(point + vec3f(e,0,0),time,variant)-catalogMap(point-vec3f(e,0,0),time,variant), catalogMap(point+vec3f(0,e,0),time,variant)-catalogMap(point-vec3f(0,e,0),time,variant), catalogMap(point+vec3f(0,0,e),time,variant)-catalogMap(point-vec3f(0,0,e),time,variant)));
+}
+fn catalogScene(ro: vec3f, rd: vec3f, boxExit: f32, time: f32, variant: f32) -> SceneSample {
+  var travel = 0.0;
+  let limit = max(12.0, boxExit);
+  for (var i=0u; i<64u; i++) {
+    let point = ro + rd * travel;
+    let distance = catalogMap(point, time, variant);
+    if (abs(distance) < 0.0025) {
+      let normal = catalogNormal(point,time,variant);
+      let key = max(dot(normal,normalize(vec3f(-0.45,0.84,0.35))),0.0);
+      let rim = pow(1.0-max(dot(-rd,normal),0.0),3.0);
+      let hue = fract(variant*0.071 + dot(point,vec3f(0.13,0.21,0.17))*0.16 + key*0.12);
+      var color = catalogHsv(vec3f(hue,0.68,0.70+key*0.55))*(0.42+key*0.78);
+      color += vec3f(0.25,0.72,1.0)*rim*0.34;
+      color *= exp(-travel*0.055);
+      return SceneSample(color,1.0,travel,true);
+    }
+    travel += max(abs(distance)*0.72,0.008);
+    if (travel > limit) { break; }
+  }
+  return SceneSample(vec3f(0.008,0.014,0.025),0.0,travel,false);
+}
 @fragment fn dynamicBoxFragment(input: VertexOut) -> @location(0) vec4f {
   let camWorld = view.worldFromEye[3].xyz;
   let worldRay = normalize(input.worldPosition - camWorld);
@@ -197,11 +241,17 @@ async function main(): Promise<void> {
   let activePipeline: GPURenderPipeline; let activeName='default-grid'; let requestId=0; let perfReports=0;
   const report=async(path:string,body:string)=>{try{await fetch(path,{method:'POST',headers:{'Content-Type':'text/plain'},body});}catch{ /* API is optional in static hosting. */ }};
   const shaderNames = Object.keys(shaderSources).sort();
+  let selectedShaderIndex=Math.max(0,shaderNames.indexOf('mandelbox-fold'));
+  let shaderNavigationLocked=false;
+  function setShaderNavigationLocked(locked:boolean):void{shaderNavigationLocked=locked;shaderPrevious.disabled=locked||shaderNames.length<2;shaderNext.disabled=locked||shaderNames.length<2;shaderMenuToggle.disabled=locked;shaderMenu.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.disabled=locked);}
+  function renderShaderNavigator():void{const current=shaderNames[selectedShaderIndex];shaderCurrent.value=current;shaderCurrent.textContent=current;shaderCurrent.title=`${current} · ${selectedShaderIndex+1}/${shaderNames.length}`;shaderMenu.replaceChildren(...shaderNames.map((name,index)=>{const item=document.createElement('button');item.type='button';item.role='option';item.className=`shader-menu-item${index===selectedShaderIndex?' is-selected':''}`;item.textContent=name;item.setAttribute('aria-selected',String(index===selectedShaderIndex));item.disabled=shaderNavigationLocked;item.addEventListener('click',()=>activateShader(index));return item;}));setShaderNavigationLocked(shaderNavigationLocked);}
+  function setShaderMenu(open:boolean):void{shaderMenu.hidden=!open;shaderMenuToggle.setAttribute('aria-expanded',String(open));shaderMenuToggle.setAttribute('aria-label',open?'收起全部 shader':'展开全部 shader');shaderMenuToggle.title=open?'收起全部 shader':'展开全部 shader';}
+  function activateShader(index:number):void{selectedShaderIndex=(index+shaderNames.length)%shaderNames.length;renderShaderNavigator();setShaderMenu(false);void loadShader(shaderNames[selectedShaderIndex]);}
   diagnostic('INFO','shader-inline','Vite 已内联 WGSL shader', { count: shaderNames.length, names: shaderNames, bytes: Object.fromEntries(shaderNames.map(name => [name, shaderSources[name].length])) });
-  shaderSelect.replaceChildren(...shaderNames.map(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;return option;}));
-  if(shaderNames.includes('mandelbox-fold')) shaderSelect.value='mandelbox-fold';
-  async function loadShader(name:string):Promise<void>{ const id=++requestId; shaderStatus.textContent=`加载 ${name}…`; loadShaderButton.disabled=true; diagnostic('INFO','shader',`开始编译内联 shader ${name}`,{requestId:id}); try{const started=performance.now();const source=shaderSources[name]; if(source===undefined) throw new Error(`内联 shader 不存在：${name}`); diagnostic('INFO','shader-source','读取内联 shader 源码完成',{name,bytes:source.length,lines:source.split('\n').length}); const module=device.createShaderModule({code:prelude+'\n'+source}); diagnostic('INFO','shader-compile','等待 getCompilationInfo()', {name,requestId:id}); const info=await module.getCompilationInfo(); diagnostic(info.messages.some(m=>m.type==='error')?'ERROR':'INFO','shader-compile',`WGSL 编译信息 ${info.messages.length} 条`,info.messages.map(m=>({type:m.type,line:m.lineNum,column:m.linePos,message:m.message}))); const errors=info.messages.filter(m=>m.type==='error'); if(errors.length) throw new Error(errors.map(m=>`${m.lineNum}:${m.linePos} ${m.message}`).join('\n')); diagnostic('INFO','pipeline','开始 createRenderPipelineAsync()', {name,requestId:id,format}); const candidate=await device.createRenderPipelineAsync({layout:pipelineLayout,vertex:{module:vertexModule,entryPoint:'cubeVertex',buffers:[{arrayStride:24,attributes:[{shaderLocation:0,offset:0,format:'float32x3'},{shaderLocation:1,offset:12,format:'float32x3'}]}]},fragment:{module,entryPoint:'dynamicBoxFragment',targets:[{format}]},primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less'}}); if(id!==requestId){diagnostic('WARN','pipeline','丢弃过期 shader 请求',{name,requestId:id,currentRequestId:requestId});return;} activePipeline=candidate;activeName=name;shaderErrors.textContent='';shaderStatus.textContent=name;perfReports=0;diagnostic('INFO','pipeline',`shader ${name} 已原子激活`,{requestId:id,totalMs:Math.round(performance.now()-started)});}catch(error){const detail=errorText(error); diagnostic('ERROR','shader',`shader ${name} 编译/pipeline 失败`,{requestId:id,detail}); if(id===requestId){shaderStatus.textContent=`失败：${name}`;shaderErrors.textContent=detail;} await report('/report-error',`shader=${name}\nrequestId=${id}\n${detail}\n\n${diagnosticsText()}`);}finally{if(id===requestId)loadShaderButton.disabled=false;} }
-  loadShaderButton.addEventListener('click',()=>void loadShader(shaderSelect.value)); await loadShader(shaderSelect.value);
+  renderShaderNavigator();
+  shaderPrevious.addEventListener('click',()=>activateShader(selectedShaderIndex-1));shaderNext.addEventListener('click',()=>activateShader(selectedShaderIndex+1));shaderMenuToggle.addEventListener('click',()=>setShaderMenu(shaderMenu.hidden));
+  async function loadShader(name:string):Promise<void>{ const id=++requestId; shaderStatus.textContent=`加载 ${name}…`; setShaderNavigationLocked(true); diagnostic('INFO','shader',`开始编译内联 shader ${name}`,{requestId:id}); try{const started=performance.now();const source=shaderSources[name]; if(source===undefined) throw new Error(`内联 shader 不存在：${name}`); diagnostic('INFO','shader-source','读取内联 shader 源码完成',{name,bytes:source.length,lines:source.split('\n').length}); const module=device.createShaderModule({code:prelude+'\n'+source}); diagnostic('INFO','shader-compile','等待 getCompilationInfo()', {name,requestId:id}); const info=await module.getCompilationInfo(); diagnostic(info.messages.some(m=>m.type==='error')?'ERROR':'INFO','shader-compile',`WGSL 编译信息 ${info.messages.length} 条`,info.messages.map(m=>({type:m.type,line:m.lineNum,column:m.linePos,message:m.message}))); const errors=info.messages.filter(m=>m.type==='error'); if(errors.length) throw new Error(errors.map(m=>`${m.lineNum}:${m.linePos} ${m.message}`).join('\n')); diagnostic('INFO','pipeline','开始 createRenderPipelineAsync()', {name,requestId:id,format}); const candidate=await device.createRenderPipelineAsync({layout:pipelineLayout,vertex:{module:vertexModule,entryPoint:'cubeVertex',buffers:[{arrayStride:24,attributes:[{shaderLocation:0,offset:0,format:'float32x3'},{shaderLocation:1,offset:12,format:'float32x3'}]}]},fragment:{module,entryPoint:'dynamicBoxFragment',targets:[{format}]},primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less'}}); if(id!==requestId){diagnostic('WARN','pipeline','丢弃过期 shader 请求',{name,requestId:id,currentRequestId:requestId});return;} activePipeline=candidate;activeName=name;shaderErrors.textContent='';shaderStatus.textContent=name;perfReports=0;diagnostic('INFO','pipeline',`shader ${name} 已原子激活`,{requestId:id,totalMs:Math.round(performance.now()-started)});}catch(error){const detail=errorText(error); diagnostic('ERROR','shader',`shader ${name} 编译/pipeline 失败`,{requestId:id,detail}); if(id===requestId){shaderStatus.textContent=`失败：${name}`;shaderErrors.textContent=detail;} await report('/report-error',`shader=${name}\nrequestId=${id}\n${detail}\n\n${diagnosticsText()}`);}finally{if(id===requestId)setShaderNavigationLocked(false);} }
+  await loadShader(shaderNames[selectedShaderIndex]);
   apiStatus.classList.add('ready'); diagnostic('INFO','startup','WebGPU 初始化与 shader 激活完成',{activeShader:activeName}); let last=performance.now(), smooth=16.7; let lastCanvasSize='';
   let depth=device.createTexture({size:[1,1],format:'depth24plus',usage:GPUTextureUsage.RENDER_ATTACHMENT}); let depthView=depth.createView();
   function render(now:number):void{const dt=Math.min((now-last)/1000,0.05);last=now;smooth=smooth*0.9+dt*1000*0.1;frameReadout.textContent=`${Math.round(1000/smooth)} fps`;updateNavigation(dt);const w=Math.max(1,Math.floor(canvas.clientWidth*devicePixelRatio*parameters.renderScale)),h=Math.max(1,Math.floor(canvas.clientHeight*devicePixelRatio*parameters.renderScale));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;depth.destroy();depth=device.createTexture({size:[w,h],format:'depth24plus',usage:GPUTextureUsage.RENDER_ATTACHMENT});depthView=depth.createView();const size=`${w}x${h}`;if(size!==lastCanvasSize){lastCanvasSize=size;diagnostic('INFO','render','重建 canvas/depth texture',{size,renderScale:parameters.renderScale,dpr:devicePixelRatio});}} const camera=transform(navigation.externalPosition,navigation.externalYaw,navigation.externalPitch); const vp=mul(perspective(parameters.fov,w/h),viewTransform(navigation.externalPosition,navigation.externalYaw,navigation.externalPitch)); const frame=new Float32Array(24); frame.set([now/1000,dt,cube.scale,cube.yaw,...cube.center,0,...patternTransform()]); device.queue.writeBuffer(frameBuffer,0,frame);device.queue.writeBuffer(viewBuffer,0,new Float32Array([...vp,...camera])); if(!activePipeline){requestAnimationFrame(render);return;} const encoder=device.createCommandEncoder();const pass=encoder.beginRenderPass({colorAttachments:[{view:context.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:{r:0.005,g:0.008,b:0.014,a:1}}],depthStencilAttachment:{view:depthView,depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'store'}});pass.setPipeline(activePipeline);pass.setBindGroup(0,bindGroup);pass.setVertexBuffer(0,vb);pass.setIndexBuffer(ib,'uint16');pass.drawIndexed(geometry.indices.length);pass.end();device.queue.submit([encoder.finish()]);if(dt>0.03&&Math.random()<0.2&&perfReports<10){perfReports++;diagnostic('WARN','performance',`慢帧 ${(dt*1000).toFixed(2)} ms`,{shader:activeName,fps:(1/dt).toFixed(1),sample:`${perfReports}/10`});void report('/report-perf',`shader=${activeName} ms=${(dt*1000).toFixed(2)} fps=${(1/dt).toFixed(1)} sample=${perfReports}/10`);}requestAnimationFrame(render);}

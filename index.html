@@ -31,8 +31,18 @@
         <details open>
           <summary>Shader</summary>
           <div class="panel-body shader-panel">
-            <label>动态场景 <select id="shader-select"><option value="mandelbox-fold">mandelbox-fold</option></select></label>
-            <div class="button-row"><button id="load-shader" type="button">加载内联 shader</button></div>
+            <span class="field-label">动态场景</span>
+            <div class="shader-switcher">
+              <div class="shader-navigator">
+                <button id="shader-previous" type="button" class="shader-step" aria-label="前一个 shader" title="前一个 shader">‹</button>
+                <output id="shader-current" class="shader-current" aria-live="polite">mandelbox-fold</output>
+                <button id="shader-next" type="button" class="shader-step" aria-label="后一个 shader" title="后一个 shader">›</button>
+                <button id="shader-menu-toggle" type="button" class="shader-menu-toggle" aria-label="展开全部 shader" title="展开全部 shader" aria-expanded="false" aria-controls="shader-menu">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
+                </button>
+              </div>
+              <div id="shader-menu" class="shader-menu" role="listbox" aria-label="全部动态场景" hidden></div>
+            </div>
             <p id="shader-status" class="shader-status">准备加载</p>
             <pre id="shader-errors" class="shader-errors"></pre>
           </div>
@@ -75,7 +85,7 @@
               画质
               <select id="quality">
                 <option value="1">高</option>
-                <option value="0.72">平衡</option>
+                <option value="0.72" selected>平衡</option>
                 <option value="0.5">性能</option>
               </select>
             </label>

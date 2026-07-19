@@ -1,0 +1,9 @@
+fn shapesSphere(p:vec3f,r:f32)->f32{return length(p)-r;}
+fn shapesBox(p:vec3f,b:vec3f)->f32{let q=abs(p)-b;return length(max(q,vec3f(0)))+min(max(q.x,max(q.y,q.z)),0.0);}
+fn shapesTorus(p:vec3f,t:vec2f)->f32{return length(vec2f(length(p.xz)-t.x,p.y))-t.y;}
+fn shapesUnion(a:f32,b:f32,k:f32)->f32{let h=clamp(0.5+0.5*(b-a)/k,0.0,1.0);return mix(b,a,h)-k*h*(1.0-h);}
+fn shapesSubtract(a:f32,b:f32,k:f32)->f32{let h=clamp(0.5-0.5*(b+a)/k,0.0,1.0);return mix(b,-a,h)+k*h*(1.0-h);}
+fn shapesMap(p:vec3f,time:f32)->f32{let t=time*0.3;var p1=p;p1.y+=0.15*sin(t+p.x*0.5);let d1=shapesSphere(p1-vec3f(0.3*cos(t*0.7),0,0.2*sin(t*0.5)),0.35);let ca=cos(t*0.6);let sa=sin(t*0.6);let p2=vec3f(p.x*ca-p.z*sa,p.y,p.x*sa+p.z*ca);let d2=shapesTorus(p2-vec3f(-0.2*cos(t*0.4),-0.1,0),vec2f(0.35,0.08));let p3=vec3f(p.x,p.y*ca-p.z*sa,p.y*sa+p.z*ca);let d3=shapesBox(p3-vec3f(0,0.25,0),vec3f(0.25,0.1,0.25));var d=shapesUnion(shapesUnion(d1,d2,0.15),d3,0.12);return shapesSubtract(d,shapesSphere(p+vec3f(0,0,0.3*sin(t*0.8)),0.2),0.08);}
+fn shapesNormal(p:vec3f,t:f32)->vec3f{let e=0.004;return normalize(vec3f(shapesMap(p+vec3f(e,0,0),t)-shapesMap(p-vec3f(e,0,0),t),shapesMap(p+vec3f(0,e,0),t)-shapesMap(p-vec3f(0,e,0),t),shapesMap(p+vec3f(0,0,e),t)-shapesMap(p-vec3f(0,0,e),t)));}
+fn shapesColor(h:f32)->vec3f{let k=vec4f(1,2.0/3.0,1.0/3.0,3);let q=abs(fract(h+k.xyz)*6-k.www);return mix(clamp(q-k.xxx,vec3f(0),vec3f(1)),vec3f(1),0.2);}
+fn shadeScene(ro:vec3f,rd:vec3f,maxTravel:f32,time:f32)->SceneSample{var travel=0.0;let limit=max(18.0,maxTravel);for(var i=0u;i<72u;i++){let p=ro+rd*travel;let d=shapesMap(p,time);if(d<0.002){let n=shapesNormal(p,time);let dif=max(dot(n,normalize(vec3f(0.5,1,0.3))),0.0);let rim=pow(1.0-max(dot(-rd,n),0.0),3.0);let col=shapesColor(fract(length(p)*0.4+time*0.02))*(0.5+dif)+vec3f(0.4,0.6,1)*rim*0.6;return SceneSample(col*exp(-travel*0.08),1,travel,true);}travel+=max(d*0.85,0.002);if(travel>limit){break;}}return SceneSample(vec3f(0),0,travel,false);}

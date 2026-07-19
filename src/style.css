@@ -88,6 +88,18 @@ label { display: grid; grid-template-columns: 1fr auto; align-items: center; gap
 label output { color: #8cddc3; font: 500 11px "DM Mono", monospace; }
 input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: #68c6ae; }
 select { min-width: 88px; padding: 5px 7px; color: #dfe8f1; border: 1px solid rgba(205, 224, 240, 0.18); border-radius: 4px; background: #1d2632; font: 12px "Instrument Sans", sans-serif; }
+.field-label { color: #9fb0c1; font: 600 10px "DM Mono", monospace; text-transform: uppercase; letter-spacing: .08em; }
+.shader-switcher { display: grid; gap: 6px; }
+.shader-navigator { display: grid; grid-template-columns: 28px minmax(0,1fr) 28px 28px; align-items: stretch; border: 1px solid rgba(205,224,240,.18); border-radius: 6px; overflow: hidden; background: #1d2632; }
+.shader-step, .shader-menu-toggle { min-height: 30px; padding: 0; border: 0; border-radius: 0; background: rgba(255,255,255,.035); color: #dfe8f1; font: 22px/1 "Instrument Sans", sans-serif; }
+.shader-step:hover, .shader-menu-toggle:hover { background: rgba(116,216,255,.13); }
+.shader-menu-toggle { display: grid; place-items: center; border-left: 1px solid rgba(205,224,240,.13); }
+.shader-menu-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.shader-current { display: grid; place-items: center; min-width: 0; padding: 0 8px; overflow: hidden; color: #dff6ee; text-overflow: ellipsis; white-space: nowrap; font: 600 11px "DM Mono", monospace; }
+.shader-menu { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; max-height: 190px; overflow: auto; padding: 5px; border: 1px solid rgba(205,224,240,.16); border-radius: 6px; background: rgba(18,25,35,.96); }
+.shader-menu[hidden] { display: none; }
+.shader-menu-item { min-width: 0; padding: 6px 7px; overflow: hidden; border: 1px solid transparent; border-radius: 4px; background: rgba(255,255,255,.035); color: #b8c6d3; text-align: left; text-overflow: ellipsis; white-space: nowrap; font: 10px "DM Mono", monospace; }
+.shader-menu-item:hover, .shader-menu-item.is-selected { border-color: rgba(116,216,255,.35); background: rgba(116,216,255,.12); color: #e9fbff; }
 button { width: 100%; min-height: 34px; border: 1px solid #79cfb7; border-radius: 4px; background: #79cfb7; color: #10221e; cursor: pointer; font: 600 12px "Instrument Sans", sans-serif; }
 button:hover { background: #9be1cc; }
 .button-row { display: grid; grid-template-columns: 1fr; gap: 8px; }

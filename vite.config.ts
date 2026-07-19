@@ -6,6 +6,22 @@ import { fileURLToPath } from 'node:url';
 const shaderDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'public/shaders');
 const virtualShaderId = 'virtual:shader-sources';
 const resolvedShaderId = `\0${virtualShaderId}`;
+// Only shaders with a dedicated WGSL port are exposed to the renderer. The
+// remaining source-named files are migration drafts and must not masquerade as
+// independent scenes by falling back to the compatibility renderer.
+const runnableShaders = new Set([
+  'apollonian.wgsl',
+  'default-grid.wgsl',
+  'fibers-vortex.wgsl',
+  'gyroid.wgsl',
+  'kaleido-ribbons.wgsl',
+  'mandelbox-cavern.wgsl',
+  'mandelbox-fast.wgsl',
+  'mandelbox-fold.wgsl',
+  'metaballs.wgsl',
+  'sdf-shapes.wgsl',
+  'waves.wgsl',
+]);
 
 function inlineShaders() {
   return {
@@ -17,7 +33,7 @@ function inlineShaders() {
       if (id !== resolvedShaderId) return undefined;
       const sources = Object.fromEntries(
         fs.readdirSync(shaderDirectory)
-          .filter(file => file.endsWith('.wgsl'))
+          .filter(file => runnableShaders.has(file))
           .sort()
           .map(file => [file.slice(0, -5), fs.readFileSync(path.join(shaderDirectory, file), 'utf8')]),
       );
